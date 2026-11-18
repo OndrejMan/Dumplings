@@ -100,6 +100,7 @@ namespace Dumplings.Scanning
         /// Since Whirlpool rounds grew beyond five participants, this accepts 5 to 10 inputs and as many outputs, and drops
         /// the upper limit on inputs equal to p BTC.
         /// A round with no pool-sized input must be a known seed transaction for Samourai or Ashigaru.
+        /// A pool counts only from its first coinjoin (<see cref="Constants.SamouraiPoolFirstBlocks"/>).
         /// </summary>
         internal static bool IsSamouraiCoinJoin(VerboseTransactionInfo tx, ulong height)
         {
@@ -117,7 +118,7 @@ namespace Dumplings.Scanning
                 && inputs.Length >= 5 && inputs.Length <= 10
                 && outputs.Length == inputs.Length
                 && outputs.All(x => x.Value == poolSize) // Outputs are always equal.
-                && Constants.SamouraiPools.Any(x => x == poolSize) // Just to be sure match Samourai's pool sizes.
+                && Constants.IsSamouraiPool(poolSize, height)
                 && (poolSizedInputCount >= 1 || Constants.WhirlpoolSeedTxIds.Contains(tx.Id))
                 && inputs.Where(x => x.PrevOutput.Value != poolSize).All(x => x.PrevOutput.Value.Almost(poolSize, SamouraiPremixMargin));
         }
