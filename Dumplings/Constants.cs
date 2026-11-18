@@ -97,5 +97,28 @@ namespace Dumplings
             // 0.25 BTC pool genesis / very first mix
             uint256.Parse("7784df1182ab86ee33577b75109bb0f7c5622b9fb91df24b65ab2ab01b27dffa")
         };
+
+        /// <summary>
+        /// Only these historical rounds are accepted without a pool-sized input. The tx0 lookup store also contains
+        /// unrelated parents, so membership cannot establish that a round started a pool.
+        /// The 11 transaction IDs come from
+        /// <see href="https://github.com/crocs-muni/coinjoin-analysis/blob/b788741cdd7e508d73fba198b09082985e0f3ed8/src/cj_process/cj_consts.py#L12-L18">WHIRLPOOL_FUNDING_TXS in coinjoin-analysis</see>.
+        /// </summary>
+        internal static readonly IReadOnlySet<uint256> WhirlpoolSeedTxIds = new HashSet<uint256>(AshigaruSeedTxIds)
+        {
+            // 0.001 BTC
+            uint256.Parse("ac9566a240a5e037471b1a58ea50206062c13e1a75c0c2de3f21c7053573330a"),
+            // 0.01 BTC
+            uint256.Parse("c6c27bef217583cca5f89de86e0cd7d8b546844f800da91d91a74039c3b40fba"),
+            uint256.Parse("a42596825352055841949a8270eda6fb37566a8780b2aec6b49d8035955d060e"),
+            uint256.Parse("4c906f897467c7ed8690576edfcaf8b1fb516d154ef6506a2c4cab2c48821728"),
+            // 0.05 BTC
+            uint256.Parse("a554db794560458c102bab0af99773883df13bc66ad287c29610ad9bac138926"),
+            uint256.Parse("792c0bfde7f6bf023ff239660fb876315826a0a52fd32e78ea732057789b2be0"),
+            uint256.Parse("94b0da89431d8bd74f1134d8152ed1c7c4f83375e63bc79f19cf293800a83f52"),
+            uint256.Parse("e04e5a5932e8d42e4ef641c836c6d08d9f0fff58ab4527ca788485a3fceb2416"),
+            // 0.5 BTC
+            uint256.Parse("b42df707a3d876b24a22b0199e18dc39aba2eafa6dbeaaf9dd23d925bb379c59"),
+        };
     }
 }
