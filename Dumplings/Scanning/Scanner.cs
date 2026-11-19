@@ -101,6 +101,8 @@ namespace Dumplings.Scanning
         /// the upper limit on inputs equal to p BTC.
         /// A round with no pool-sized input must be a known seed transaction for Samourai or Ashigaru.
         /// A pool counts only from its first coinjoin (<see cref="Constants.SamouraiPoolFirstBlocks"/>).
+        /// An output may also be P2WSH: a client can send its postmix output to another wallet (Sparrow's "Mix to", from
+        /// version 1.5.0), in practice a multisig one. Inputs stay P2WPKH, the script of the premix and postmix accounts.
         /// </summary>
         internal static bool IsSamouraiCoinJoin(VerboseTransactionInfo tx, ulong height)
         {
@@ -114,7 +116,7 @@ namespace Dumplings.Scanning
             var poolSize = outputs[0].Value;
             var poolSizedInputCount = inputs.Count(x => x.PrevOutput.Value == poolSize);
             return inputs.All(x => x.PrevOutput.ScriptPubKey.IsScriptType(ScriptType.P2WPKH))
-                && outputs.All(x => x.ScriptPubKey.IsScriptType(ScriptType.P2WPKH))
+                && outputs.All(x => x.ScriptPubKey.IsScriptType(ScriptType.P2WPKH) || x.ScriptPubKey.IsScriptType(ScriptType.P2WSH))
                 && inputs.Length >= 5 && inputs.Length <= 10
                 && outputs.Length == inputs.Length
                 && outputs.All(x => x.Value == poolSize) // Outputs are always equal.
