@@ -34,19 +34,19 @@ namespace Dumplings
         /// <summary>
         /// July 06, 2018 Twitter announcement - https://twitter.com/wasabiwallet/status/1537911130718228480
         /// </summary>
-        public const ulong FirstWasabi2Block = 741213;
+        public static ulong FirstWasabi2Block { get; private set; } = 741213;
 
         /// <summary>
         /// July 06, 2018 Reddit announcement - https://old.reddit.com/r/Bitcoin/comments/8wk63k/wasabi_privacy_focused_bitcoin_wallet_for_desktop/
         /// </summary>
-        public const ulong FirstWasabiBlock = 530500;
+        public static ulong FirstWasabiBlock { get; private set; } = 530500;
 
         /// <summary>
         /// June 17, 2019 Reddit announcement - https://old.reddit.com/r/Bitcoin/comments/c1niri/samourai_whirlpool_coinjoin_implementation_is_now/
         /// </summary>
-        public const ulong FirstSamouraiBlock = 570000;
+        public static ulong FirstSamouraiBlock { get; private set; } = 570000;
 
-        public const ulong FirstWasabiNoCoordAddressBlock = 610000;
+        public static ulong FirstWasabiNoCoordAddressBlock { get; private set; } = 610000;
 
         /// <summary>
         /// 50 was the minimum input count at the beginning of Wasabi 2. (2022-2024) and with at least 10 equal outputs.. 
@@ -54,6 +54,19 @@ namespace Dumplings
         /// </summary>
         public const int MinWW2Inputs = 15;
         public const int MinWW2EqualOutputs = 10;
+
+        /// <summary>
+        /// Rules for a regtest chain, such as one exported by the CoinJoin emulator: its blocks start at height 0, so every
+        /// protocol is detected from the first block on, Wasabi 1 by its shape rather than its old coordinator addresses.
+        /// Called once at startup, before any scan.
+        /// </summary>
+        public static void UseRegtestRules()
+        {
+            FirstWasabi2Block = 0;
+            FirstWasabiBlock = 0;
+            FirstSamouraiBlock = 0;
+            FirstWasabiNoCoordAddressBlock = 0;
+        }
 
         public static IEnumerable<Script> WasabiCoordScripts = new Script[]
         {
