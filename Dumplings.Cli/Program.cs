@@ -30,6 +30,7 @@ namespace Dumplings.Cli
             ulong? scanStart = null;
             bool includeTip = false;
             ulong? frozenHeight = null;
+            int? minWw2Inputs = null;
             foreach (var arg in args)
             {
                 if (arg.StartsWith("--rpcurl=", StringComparison.Ordinal))
@@ -47,13 +48,17 @@ namespace Dumplings.Cli
                     includeTip = true;
                 if (arg.StartsWith("--frozen-height=", StringComparison.Ordinal))
                     frozenHeight = ulong.Parse(arg.Substring("--frozen-height=".Length));
+                if (arg.StartsWith("--min-ww2-inputs=", StringComparison.Ordinal))
+                    minWw2Inputs = int.Parse(arg.Substring("--min-ww2-inputs=".Length));
             }
             if (scanStart == 0 || (scanStart.HasValue && network != Network.RegTest))
                 throw new ArgumentException("A positive --startheight is supported only for regtest validation");
             if (frozenHeight.HasValue && !includeTip)
                 throw new ArgumentException("--frozen-height requires --include-tip");
+            if (minWw2Inputs.HasValue && network != Network.RegTest)
+                throw new ArgumentException("--min-ww2-inputs is supported only for regtest validation");
             if (network == Network.RegTest)
-                Constants.UseRegtestRules();
+                Constants.UseRegtestRules(minWw2Inputs);
             var client = new RPCClient(rpcConf, rpcUrl, network);
 
             using (BenchmarkLogger.Measure(operationName: $"{command} Command"))

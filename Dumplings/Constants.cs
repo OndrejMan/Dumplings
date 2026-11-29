@@ -52,20 +52,26 @@ namespace Dumplings
         /// 50 was the minimum input count at the beginning of Wasabi 2. (2022-2024) and with at least 10 equal outputs.. 
         /// Post-zkSNACKs coordinators are sometimes smaller
         /// </summary>
-        public const int MinWW2Inputs = 15;
+        public static int MinWW2Inputs { get; private set; } = 15;
         public const int MinWW2EqualOutputs = 10;
 
         /// <summary>
         /// Rules for a regtest chain, such as one exported by the CoinJoin emulator: its blocks start at height 0, so every
         /// protocol is detected from the first block on, Wasabi 1 by its shape rather than its old coordinator addresses.
-        /// Called once at startup, before any scan.
+        /// The emulator's coordinators run smaller rounds than mainnet, so the minimum Wasabi 2 input count can be lowered
+        /// to the one the compared detector uses. Called once at startup, before any scan.
         /// </summary>
-        public static void UseRegtestRules()
+        public static void UseRegtestRules(int? minWw2Inputs)
         {
+            if (minWw2Inputs is < 1)
+            {
+                throw new ArgumentOutOfRangeException(nameof(minWw2Inputs), "The minimum Wasabi 2 input count must be positive");
+            }
             FirstWasabi2Block = 0;
             FirstWasabiBlock = 0;
             FirstSamouraiBlock = 0;
             FirstWasabiNoCoordAddressBlock = 0;
+            MinWW2Inputs = minWw2Inputs ?? MinWW2Inputs;
         }
 
         public static IEnumerable<Script> WasabiCoordScripts = new Script[]
