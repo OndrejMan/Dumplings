@@ -52,6 +52,8 @@ namespace Dumplings.Cli
                 throw new ArgumentException("A positive --startheight is supported only for regtest validation");
             if (frozenHeight.HasValue && !includeTip)
                 throw new ArgumentException("--frozen-height requires --include-tip");
+            if (network == Network.RegTest)
+                Constants.UseRegtestRules();
             var client = new RPCClient(rpcConf, rpcUrl, network);
 
             using (BenchmarkLogger.Measure(operationName: $"{command} Command"))
