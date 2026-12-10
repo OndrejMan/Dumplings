@@ -29,6 +29,12 @@ Mainnet remains the default; overriding the start height is restricted to
 regtest. These options let the same CLI participate in a real local
 Core/Dumplings/BlockSci integration test without downloading mainnet.
 
+On regtest every protocol rule applies from the first block, because the
+mainnet heights at which Wasabi, Wasabi 2 and Whirlpool started mean nothing
+on a chain of a few thousand blocks. `--min-ww2-inputs=N` (regtest only)
+lowers the minimum Wasabi 2 input count of 15 to the one a compared detector
+uses, since an emulated coordinator runs smaller rounds than mainnet.
+
 This repository builds and publishes the image `ghcr.io/ondrejman/dumplings`:
 the CLI and the .NET runtime, with `dotnet /app/Dumplings.Cli.dll` as its
 entrypoint and `/data` as the working directory. CI validates an amd64 image
