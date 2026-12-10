@@ -77,16 +77,20 @@ namespace Dumplings.Scanning
 
         /// <summary>
         /// Transactions the scan looks up as the tx0 of a later coinjoin although they are none: a transaction of round shape
-        /// (as many inputs as outputs, all outputs of one pool size) that the coinjoin rule did not accept, and the few parents
-        /// without any such shape (<see cref="Constants.SamouraiParentsStoredById"/>). A node with txindex fetches them at that
-        /// moment; a pruned one can only if they were stored when their block was scanned, so that both record the same tx0s.
+        /// (<see cref="IsRoundShaped"/>: as many inputs as outputs, all outputs of one pool size) that the
+        /// coinjoin rule did not accept, and the few parents without any such shape
+        /// (<see cref="Constants.SamouraiParentsStoredById"/>). A node with txindex fetches them at that moment; a pruned one
+        /// can only if they were stored when their block was scanned, so that both record the same tx0s.
         /// </summary>
         public static bool IsStoredForLookup(VerboseTransactionInfo tx)
         {
             return IsRoundShaped(tx) || Constants.SamouraiParentsStoredById.Contains(tx.Id);
         }
 
-        private static bool IsRoundShaped(VerboseTransactionInfo tx)
+        /// <summary>
+        /// The shape of a Whirlpool round, without the conditions by which the coinjoin detection tells a round from a look-alike.
+        /// </summary>
+        public static bool IsRoundShaped(VerboseTransactionInfo tx)
         {
             var outputs = tx.Outputs.ToArray();
             return outputs.Length >= MinRoundInputs

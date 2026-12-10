@@ -44,6 +44,13 @@ namespace Dumplings.Scanning
         /// "&lt;height&gt; &lt;txid&gt; unresolved" for one a node without txindex could not supply. Empty after a full scan with txindex means pruning loses no tx0.
         /// </summary>
         public static readonly string Tx0CandidateMissesPath = Path.Combine(WorkFolder, "Tx0CandidateMisses.txt");
+
+        /// <summary>
+        /// One line "&lt;height&gt; &lt;txid&gt;" per transaction of round shape that the coinjoin rule did not accept
+        /// (<see cref="Tx0CandidateStore.IsRoundShaped"/>): rounds the rule misses and look-alikes. The transaction itself is
+        /// in <see cref="Tx0CandidatesPath"/>.
+        /// </summary>
+        public static readonly string RoundShapedTxsPath = Path.Combine(WorkFolder, "RoundShapedTxs.txt");
         public static readonly string CheckpointPath = Path.Combine(WorkFolder, "Checkpoint.txt");
         private const int CommitEveryBlocks = 100;
         private static readonly TimeSpan CommitInterval = TimeSpan.FromSeconds(60);
@@ -60,7 +67,8 @@ namespace Dumplings.Scanning
             SamouraiPostMixTxsPath,
             OtherCoinJoinPostMixTxsPath,
             Tx0CandidatesPath,
-            Tx0CandidateMissesPath
+            Tx0CandidateMissesPath,
+            RoundShapedTxsPath
         };
 
         public RPCClient Rpc { get; }
@@ -190,6 +198,7 @@ namespace Dumplings.Scanning
                 var otherCoinJoinPostMixTxs = new List<VerboseTransactionInfo>();
                 var blockTx0Candidates = new List<VerboseTransactionInfo>();
                 var tx0CandidateMisses = new List<string>();
+                var roundShapedTxs = new List<string>();
 
                 foreach (var tx in block.Transactions)
                 {
@@ -306,6 +315,10 @@ namespace Dumplings.Scanning
                         if (!isSamouraiCj && block.Height >= Constants.FirstSamouraiBlock && Tx0CandidateStore.IsStoredForLookup(tx))
                         {
                             blockTx0Candidates.Add(tx);
+                            if (Tx0CandidateStore.IsRoundShaped(tx))
+                            {
+                                roundShapedTxs.Add($"{block.Height} {tx.Id}");
+                            }
                         }
 
                         foreach (var inputTxId in tx.Inputs.Select(x => x.OutPoint.Hash))
@@ -477,6 +490,7 @@ namespace Dumplings.Scanning
                 ScanCheckpoint.Append(OtherCoinJoinPostMixTxsPath, otherCoinJoinPostMixTxs.Select(x => RpcParser.ToLine(x)));
                 tx0Candidates.Append(blockTx0Candidates);
                 ScanCheckpoint.Append(Tx0CandidateMissesPath, tx0CandidateMisses);
+                ScanCheckpoint.Append(RoundShapedTxsPath, roundShapedTxs);
                 if (++pendingBlocks >= CommitEveryBlocks || commitWatch.Elapsed >= CommitInterval)
                 {
                     ScanCheckpoint.Commit(CheckpointPath, LastProcessedBlockHeightPath, height, OutputPaths);

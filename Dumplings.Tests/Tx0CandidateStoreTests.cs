@@ -78,6 +78,7 @@ namespace Dumplings.Tests
         [InlineData(40)]
         public void TransactionOfRoundShapeIsStoredForLookup(int size)
         {
+            Assert.True(Tx0CandidateStore.IsRoundShaped(Round(size, 5_000_000, Segwit)));
             Assert.True(Tx0CandidateStore.IsStoredForLookup(Round(size, 5_000_000, Segwit)));
             Assert.False(Tx0CandidateStore.IsCandidate(Round(size, 5_000_000, Segwit)));
         }
@@ -111,6 +112,7 @@ namespace Dumplings.Tests
             var tx = Tx(txid, (5_000_000, Segwit), (97_000_000, Segwit));
 
             Assert.True(Tx0CandidateStore.IsStoredForLookup(tx));
+            Assert.False(Tx0CandidateStore.IsRoundShaped(tx));
             Assert.False(Tx0CandidateStore.IsCandidate(tx));
         }
 
