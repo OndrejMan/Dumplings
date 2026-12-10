@@ -355,7 +355,8 @@ namespace Dumplings.Scanning
                 foreach (var txid in samouraiCoinJoins.SelectMany(x => x.Inputs).Select(x => x.OutPoint.Hash).Where(x => !allSamouraiCoinJoinSet.Contains(x) && !allSamouraiTx0Set.Contains(x)).Distinct())
                 {
                     if (!opreturnTransactionCache.TryGetValue(txid, out VerboseTransactionInfo vtxi)
-                        && !tx0Candidates.TryGet(txid, out vtxi))
+                        && !tx0Candidates.TryGet(txid, out vtxi)
+                        && (vtxi = blockTx0Candidates.FirstOrDefault(x => x.Id == txid)) is null) // Stored after this block.
                     {
                         if (!await HasTxIndexAsync().ConfigureAwait(false))
                         {
