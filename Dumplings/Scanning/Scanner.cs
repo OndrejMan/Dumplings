@@ -36,6 +36,21 @@ namespace Dumplings.Scanning
         public static readonly string WasabiPostMixTxsPath = Path.Combine(WorkFolder, "WasabiPostMixTxs.txt");
         public static readonly string SamouraiPostMixTxsPath = Path.Combine(WorkFolder, "SamouraiPostMixTxs.txt");
         public static readonly string OtherCoinJoinPostMixTxsPath = Path.Combine(WorkFolder, "OtherCoinJoinPostMixTxs.txt");
+        public static readonly string Tx0CandidatesPath = Path.Combine(WorkFolder, "Tx0Candidates.txt");
+
+        /// <summary>
+        /// One line per tx0 the candidate rule failed: "&lt;height&gt; &lt;txid&gt; not-candidate" for a tx0 that does not match
+        /// <see cref="Tx0CandidateStore.IsCandidate"/> or <see cref="Tx0CandidateStore.IsStoredForLookup"/>,
+        /// "&lt;height&gt; &lt;txid&gt; unresolved" for one a node without txindex could not supply. Empty after a full scan with txindex means pruning loses no tx0.
+        /// </summary>
+        public static readonly string Tx0CandidateMissesPath = Path.Combine(WorkFolder, "Tx0CandidateMisses.txt");
+
+        /// <summary>
+        /// One line "&lt;height&gt; &lt;txid&gt;" per transaction of round shape that the coinjoin rule did not accept
+        /// (<see cref="Tx0CandidateStore.IsRoundShaped"/>): rounds the rule misses and look-alikes. The transaction itself is
+        /// in <see cref="Tx0CandidatesPath"/>.
+        /// </summary>
+        public static readonly string RoundShapedTxsPath = Path.Combine(WorkFolder, "RoundShapedTxs.txt");
         public static readonly string CheckpointPath = Path.Combine(WorkFolder, "Checkpoint.txt");
         private const int CommitEveryBlocks = 100;
         private static readonly TimeSpan CommitInterval = TimeSpan.FromSeconds(60);
@@ -50,10 +65,15 @@ namespace Dumplings.Scanning
             Wasabi2PostMixTxsPath,
             WasabiPostMixTxsPath,
             SamouraiPostMixTxsPath,
-            OtherCoinJoinPostMixTxsPath
+            OtherCoinJoinPostMixTxsPath,
+            Tx0CandidatesPath,
+            Tx0CandidateMissesPath,
+            RoundShapedTxsPath
         };
 
         public RPCClient Rpc { get; }
+
+        private bool? TxIndex { get; set; }
 
         private decimal PercentageDone { get; set; } = 0;
         private decimal PreviousPercentageDone { get; set; } = -1;
@@ -147,6 +167,8 @@ namespace Dumplings.Scanning
             {
                 ScanCheckpoint.Commit(CheckpointPath, LastProcessedBlockHeightPath, height - 1, OutputPaths);
             }
+            var tx0Candidates = new Tx0CandidateStore(Tx0CandidatesPath);
+            Logger.LogInfo($"{tx0Candidates.Count} stored tx0 candidates.");
 
             var bestHeight = (ulong)await Rpc.GetBlockCountAsync().ConfigureAwait(false);
 
@@ -174,12 +196,19 @@ namespace Dumplings.Scanning
                 var wasabi2PostMixTxs = new List<VerboseTransactionInfo>();
                 var samouraiPostMixTxs = new List<VerboseTransactionInfo>();
                 var otherCoinJoinPostMixTxs = new List<VerboseTransactionInfo>();
+                var blockTx0Candidates = new List<VerboseTransactionInfo>();
+                var tx0CandidateMisses = new List<string>();
+                var roundShapedTxs = new List<string>();
 
                 foreach (var tx in block.Transactions)
                 {
                     if (tx.Outputs.Count() > 2 && tx.Outputs.Any(x => TxNullDataTemplate.Instance.CheckScriptPubKey(x.ScriptPubKey)))
                     {
                         opreturnTransactionCache.Set(tx.Id, tx, new MemoryCacheEntryOptions().SetSize(1));
+                    }
+                    if (block.Height >= Constants.FirstSamouraiBlock && Tx0CandidateStore.IsCandidate(tx))
+                    {
+                        blockTx0Candidates.Add(tx);
                     }
 
                     bool isWasabiCj = false;
@@ -282,6 +311,16 @@ namespace Dumplings.Scanning
                             }
                         }
 
+                        // Without txindex a later coinjoin could not look these up as its tx0s.
+                        if (!isSamouraiCj && block.Height >= Constants.FirstSamouraiBlock && Tx0CandidateStore.IsStoredForLookup(tx))
+                        {
+                            blockTx0Candidates.Add(tx);
+                            if (Tx0CandidateStore.IsRoundShaped(tx))
+                            {
+                                roundShapedTxs.Add($"{block.Height} {tx.Id}");
+                            }
+                        }
+
                         foreach (var inputTxId in tx.Inputs.Select(x => x.OutPoint.Hash))
                         {
                             if (!isWasabi2Cj && allWasabi2CoinJoinSet.Contains(inputTxId) && !wasabi2PostMixTxs.Any(x => x.Id == tx.Id))
@@ -334,8 +373,18 @@ namespace Dumplings.Scanning
 
                 foreach (var txid in samouraiCoinJoins.SelectMany(x => x.Inputs).Select(x => x.OutPoint.Hash).Where(x => !allSamouraiCoinJoinSet.Contains(x) && !allSamouraiTx0Set.Contains(x)).Distinct())
                 {
-                    if (!opreturnTransactionCache.TryGetValue(txid, out VerboseTransactionInfo vtxi))
+                    if (!opreturnTransactionCache.TryGetValue(txid, out VerboseTransactionInfo vtxi)
+                        && !tx0Candidates.TryGet(txid, out vtxi)
+                        && (vtxi = blockTx0Candidates.FirstOrDefault(x => x.Id == txid)) is null) // Stored after this block.
                     {
+                        if (!await HasTxIndexAsync().ConfigureAwait(false))
+                        {
+                            // Without txindex a parent that is no stored candidate cannot be fetched; it is no tx0 either.
+                            Logger.LogWarning($"Parent {txid} of a Samourai coinjoin in block {height} is not a stored tx0 candidate; not recorded as a tx0.");
+                            tx0CandidateMisses.Add($"{height} {txid} unresolved");
+                            continue;
+                        }
+
                         var tx0 = await Rpc.GetSmartRawTransactionInfoAsync(txid).ConfigureAwait(false);
                         var verboseOutputs = new List<VerboseOutputInfo>(tx0.Transaction.Outputs.Count);
                         foreach (var o in tx0.Transaction.Outputs)
@@ -361,6 +410,15 @@ namespace Dumplings.Scanning
                     {
                         allSamouraiTx0Set.Add(txid);
                         samouraiTx0s.Add(vtxi);
+
+                        if (!Tx0CandidateStore.IsCandidate(vtxi))
+                        {
+                            Logger.LogWarning($"Tx0 {txid} of a Samourai coinjoin in block {height} does not match the tx0 candidate rule.");
+                            if (!Tx0CandidateStore.IsStoredForLookup(vtxi))
+                            {
+                                tx0CandidateMisses.Add($"{height} {txid} not-candidate");
+                            }
+                        }
 
                         if (allOtherCoinJoinSet.Contains(txid))
                         {
@@ -430,6 +488,9 @@ namespace Dumplings.Scanning
                 ScanCheckpoint.Append(WasabiPostMixTxsPath, wasabiPostMixTxs.Select(x => RpcParser.ToLine(x)));
                 ScanCheckpoint.Append(SamouraiPostMixTxsPath, samouraiPostMixTxs.Select(x => RpcParser.ToLine(x)));
                 ScanCheckpoint.Append(OtherCoinJoinPostMixTxsPath, otherCoinJoinPostMixTxs.Select(x => RpcParser.ToLine(x)));
+                tx0Candidates.Append(blockTx0Candidates);
+                ScanCheckpoint.Append(Tx0CandidateMissesPath, tx0CandidateMisses);
+                ScanCheckpoint.Append(RoundShapedTxsPath, roundShapedTxs);
                 if (++pendingBlocks >= CommitEveryBlocks || commitWatch.Elapsed >= CommitInterval)
                 {
                     ScanCheckpoint.Commit(CheckpointPath, LastProcessedBlockHeightPath, height, OutputPaths);
@@ -445,6 +506,17 @@ namespace Dumplings.Scanning
             {
                 ScanCheckpoint.Commit(CheckpointPath, LastProcessedBlockHeightPath, height - 1, OutputPaths);
             }
+        }
+
+        /// <summary>A pruned node has no txindex, so `getrawtransaction` only finds mempool transactions.</summary>
+        private async Task<bool> HasTxIndexAsync()
+        {
+            if (TxIndex is null)
+            {
+                var response = await Rpc.SendCommandAsync("getindexinfo", "txindex").ConfigureAwait(false);
+                TxIndex = response.Result["txindex"] is { };
+            }
+            return TxIndex.Value;
         }
 
         private static IEnumerable<VerboseTransactionInfo> ReadWasabi2CoinJoins()

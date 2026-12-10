@@ -75,6 +75,20 @@ namespace Dumplings
        
         };
 
+        /// <summary>
+        /// Parents of detected Samourai coinjoins that look neither like a tx0 nor like a round; these three stopped
+        /// pruned mainnet scans. A scan without txindex stores them by their id, see <see cref="Scanning.Tx0CandidateStore.IsStoredForLookup"/>.
+        /// </summary>
+        public static readonly IReadOnlySet<uint256> SamouraiParentsStoredById = new HashSet<uint256>
+        {
+            // Block 815008, parent of 4a49f53d…, which a wallet built like a round of the 0.5 BTC pool.
+            uint256.Parse("22991a0798e7e2aadfeda8e05bf9735bce0e4d10dbbed785a41fca9eca00149b"),
+
+            // Blocks 666317 and 665714, parents of f8d1354b…, equal outputs of 0.25 BTC four years before that pool.
+            uint256.Parse("4096bd57e6282fc125fbe2ed6311801d213a77b4fed9394fca478eb8592d7c32"),
+            uint256.Parse("8e329bc08fb043b069104631c355a5f96eaf7f6bd8f7e75fddb0f6a75865ae20")
+        };
+
         public static readonly uint256[] AshigaruSeedTxIds = new[]
         {
             // 0.025 BTC pool genesis / very first mix
