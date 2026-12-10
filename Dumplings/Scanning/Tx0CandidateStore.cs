@@ -17,6 +17,9 @@ namespace Dumplings.Scanning
         /// <summary>The premix output pays the mixing fee on top of the pool size; same margin as the coinjoin detection.</summary>
         private static readonly Money MaxPremixFee = Money.Coins(0.0011m);
 
+        /// <summary>Fewest inputs of a Whirlpool round; the coinjoin detection uses the same number.</summary>
+        private const int MinRoundInputs = 5;
+
         /// <summary>
         /// Indexing a 500 MB file of 500 000 candidates took 1.72 s with 64 KiB, against 1.85 s with
         /// the 4 KiB default and 1.76 s with 1 MiB (page cache warm, median of five runs).
@@ -70,6 +73,26 @@ namespace Dumplings.Scanning
             return tx.Outputs.Count() > 2
                 && tx.Outputs.Any(x => TxNullDataTemplate.Instance.CheckScriptPubKey(x.ScriptPubKey))
                 && tx.Outputs.Any(x => Constants.SamouraiPools.Any(pool => x.Value >= pool && x.Value <= pool + MaxPremixFee));
+        }
+
+        /// <summary>
+        /// Transactions the scan looks up as the tx0 of a later coinjoin although they are none: a transaction of round shape
+        /// (as many inputs as outputs, all outputs of one pool size) that the coinjoin rule did not accept, and the few parents
+        /// without any such shape (<see cref="Constants.SamouraiParentsStoredById"/>). A node with txindex fetches them at that
+        /// moment; a pruned one can only if they were stored when their block was scanned, so that both record the same tx0s.
+        /// </summary>
+        public static bool IsStoredForLookup(VerboseTransactionInfo tx)
+        {
+            return IsRoundShaped(tx) || Constants.SamouraiParentsStoredById.Contains(tx.Id);
+        }
+
+        private static bool IsRoundShaped(VerboseTransactionInfo tx)
+        {
+            var outputs = tx.Outputs.ToArray();
+            return outputs.Length >= MinRoundInputs
+                && tx.Inputs.Count() == outputs.Length
+                && outputs.All(x => x.Value == outputs[0].Value)
+                && Constants.SamouraiPools.Contains(outputs[0].Value);
         }
 
         /// <summary>Appends lines like <see cref="ScanCheckpoint.Append"/>; its <see cref="ScanCheckpoint.Commit"/> makes them durable.</summary>

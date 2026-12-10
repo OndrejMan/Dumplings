@@ -64,6 +64,56 @@ namespace Dumplings.Tests
             Assert.False(Tx0CandidateStore.IsCandidate(Tx(TxA, (0, OpReturn), (1_000_170, Segwit))));
         }
 
+        // As many inputs as outputs, all outputs of one value, like a Whirlpool round.
+        private static VerboseTransactionInfo Round(int size, long satoshis, Script outputScript, int? outputs = null, long? firstSatoshis = null) =>
+            new(
+                new TransactionBlockInfo(uint256.Parse(TxC), DateTimeOffset.FromUnixTimeSeconds(1_560_000_000), 7),
+                uint256.Parse(TxA),
+                Enumerable.Range(0, size).Select(i => new VerboseInputInfo(new OutPoint(uint256.Parse(TxB), i), new VerboseOutputInfo(Money.Satoshis(satoshis + 10_000), Segwit), uint.MaxValue)).ToArray(),
+                Enumerable.Range(0, outputs ?? size).Select(i => new VerboseOutputInfo(Money.Satoshis(i == 0 ? firstSatoshis ?? satoshis : satoshis), outputScript)).ToArray());
+
+        [Theory]
+        [InlineData(5)] // Without a remix, as in the rounds that start a pool.
+        [InlineData(15)] // A surge round, more inputs than the original rule allows.
+        [InlineData(40)]
+        public void TransactionOfRoundShapeIsStoredForLookup(int size)
+        {
+            Assert.True(Tx0CandidateStore.IsStoredForLookup(Round(size, 5_000_000, Segwit)));
+            Assert.False(Tx0CandidateStore.IsCandidate(Round(size, 5_000_000, Segwit)));
+        }
+
+        [Fact]
+        public void RoundShapeWithAP2wshOutputIsStoredForLookup()
+        {
+            Assert.True(Tx0CandidateStore.IsStoredForLookup(Round(5, 1_000_000, Script.FromHex("0020" + new string('b', 64)))));
+        }
+
+        [Fact]
+        public void OtherTransactionsAreNotStoredForLookup()
+        {
+            // A tx0 is stored as a candidate, not twice.
+            Assert.False(Tx0CandidateStore.IsStoredForLookup(Tx0(TxA)));
+            // No pool size.
+            Assert.False(Tx0CandidateStore.IsStoredForLookup(Round(5, 1_000_001, Segwit)));
+            // Too few inputs for a round, or not one per output.
+            Assert.False(Tx0CandidateStore.IsStoredForLookup(Round(4, 1_000_000, Segwit)));
+            Assert.False(Tx0CandidateStore.IsStoredForLookup(Round(5, 1_000_000, Segwit, outputs: 6)));
+            // Outputs of different values.
+            Assert.False(Tx0CandidateStore.IsStoredForLookup(Round(5, 1_000_000, Segwit, firstSatoshis: 5_000_000)));
+        }
+
+        [Theory]
+        [InlineData("22991a0798e7e2aadfeda8e05bf9735bce0e4d10dbbed785a41fca9eca00149b")]
+        [InlineData("4096bd57e6282fc125fbe2ed6311801d213a77b4fed9394fca478eb8592d7c32")]
+        [InlineData("8e329bc08fb043b069104631c355a5f96eaf7f6bd8f7e75fddb0f6a75865ae20")]
+        public void ListedParentIsStoredForLookupByItsId(string txid)
+        {
+            var tx = Tx(txid, (5_000_000, Segwit), (97_000_000, Segwit));
+
+            Assert.True(Tx0CandidateStore.IsStoredForLookup(tx));
+            Assert.False(Tx0CandidateStore.IsCandidate(tx));
+        }
+
         [Fact]
         public void StoredCandidatesReadBackAsTheyWereScanned()
         {

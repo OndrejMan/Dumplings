@@ -40,8 +40,8 @@ namespace Dumplings.Scanning
 
         /// <summary>
         /// One line per tx0 the candidate rule failed: "&lt;height&gt; &lt;txid&gt; not-candidate" for a tx0 that does not match
-        /// <see cref="Tx0CandidateStore.IsCandidate"/>, "&lt;height&gt; &lt;txid&gt; unresolved" for one a node without txindex
-        /// could not supply. Empty after a full scan with txindex means pruning loses no tx0.
+        /// <see cref="Tx0CandidateStore.IsCandidate"/> or <see cref="Tx0CandidateStore.IsStoredForLookup"/>,
+        /// "&lt;height&gt; &lt;txid&gt; unresolved" for one a node without txindex could not supply. Empty after a full scan with txindex means pruning loses no tx0.
         /// </summary>
         public static readonly string Tx0CandidateMissesPath = Path.Combine(WorkFolder, "Tx0CandidateMisses.txt");
         public static readonly string CheckpointPath = Path.Combine(WorkFolder, "Checkpoint.txt");
@@ -302,6 +302,12 @@ namespace Dumplings.Scanning
                             }
                         }
 
+                        // Without txindex a later coinjoin could not look these up as its tx0s.
+                        if (!isSamouraiCj && block.Height >= Constants.FirstSamouraiBlock && Tx0CandidateStore.IsStoredForLookup(tx))
+                        {
+                            blockTx0Candidates.Add(tx);
+                        }
+
                         foreach (var inputTxId in tx.Inputs.Select(x => x.OutPoint.Hash))
                         {
                             if (!isWasabi2Cj && allWasabi2CoinJoinSet.Contains(inputTxId) && !wasabi2PostMixTxs.Any(x => x.Id == tx.Id))
@@ -395,7 +401,10 @@ namespace Dumplings.Scanning
                         if (!Tx0CandidateStore.IsCandidate(vtxi))
                         {
                             Logger.LogWarning($"Tx0 {txid} of a Samourai coinjoin in block {height} does not match the tx0 candidate rule.");
-                            tx0CandidateMisses.Add($"{height} {txid} not-candidate");
+                            if (!Tx0CandidateStore.IsStoredForLookup(vtxi))
+                            {
+                                tx0CandidateMisses.Add($"{height} {txid} not-candidate");
+                            }
                         }
 
                         if (allOtherCoinJoinSet.Contains(txid))
